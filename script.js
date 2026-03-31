@@ -29,8 +29,42 @@ const STATE = {
   inferBusy: false,
   frameIndex: 0,
   maxParticles: 520,
-  started: false
+  started: false,
+  handsModel: null
 };
+
+function hasLiveVideoTrack() {
+  const stream = video.srcObject;
+  if (!stream) {
+    return false;
+  }
+
+  return stream.getVideoTracks().some((track) => track.readyState === "live" && track.enabled);
+}
+
+function markCameraStopped(message = "Camera stopped. Click Enable Camera to restart.") {
+  STATE.started = false;
+  STATE.inferBusy = false;
+  STATE.hands = [];
+  STATE.gestures = {};
+  gestureEl.textContent = "Gesture: waiting...";
+  cameraStatusEl.textContent = message;
+  startCameraBtn.disabled = false;
+  startCameraBtn.textContent = "Enable Camera";
+}
+
+function stopExistingStream() {
+  const stream = video.srcObject;
+  if (!stream) {
+    return;
+  }
+
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+
+  video.srcObject = null;
+}
 
 class Particle {
   constructor(x, y, options = {}) {
@@ -409,16 +443,17 @@ function updateFpsCounter() {
 }
 
 function renderFrame() {
+  if (!STATE.started) {
+    return;
+  }
+
   updateFpsCounter();
 
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
 
-  // Fade old frame slightly for trail effect instead of full clear.
-  ctx.save();
-  ctx.fillStyle = "rgba(2, 7, 22, 0.2)";
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
+  // Clear the overlay each frame so it never darkens the live camera image.
+  ctx.clearRect(0, 0, width, height);
 
   updateParticles();
   updateRipples();
@@ -474,6 +509,10 @@ function onResults(results) {
 }
 
 async function detectLoop(hands) {
+  if (!STATE.started) {
+    return;
+  }
+
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !STATE.inferBusy) {
     STATE.inferBusy = true;
     try {
@@ -489,6 +528,8 @@ async function detectLoop(hands) {
 }
 
 async function setupCamera() {
+  stopExistingStream();
+
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       facingMode: "user",
@@ -499,6 +540,12 @@ async function setupCamera() {
   });
 
   video.srcObject = stream;
+
+  for (const track of stream.getVideoTracks()) {
+    track.addEventListener("ended", () => {
+      markCameraStopped("Camera stream ended. Click Enable Camera to restart.");
+    });
+  }
 
   await new Promise((resolve) => {
     video.onloadedmetadata = () => resolve();
@@ -550,8 +597,13 @@ function formatCameraError(error) {
 }
 
 async function startExperience() {
-  if (STATE.started) {
+  if (STATE.started && hasLiveVideoTrack()) {
+    cameraStatusEl.textContent = "Camera already live";
     return;
+  }
+
+  if (STATE.started && !hasLiveVideoTrack()) {
+    markCameraStopped("Camera lost. Reconnecting...");
   }
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -583,18 +635,20 @@ async function startExperience() {
     return;
   }
 
-  const hands = new Hands({
-    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-  });
+  if (!STATE.handsModel) {
+    STATE.handsModel = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
 
-  hands.setOptions({
-    maxNumHands: 2,
-    modelComplexity: 1,
-    minDetectionConfidence: 0.68,
-    minTrackingConfidence: 0.65
-  });
+    STATE.handsModel.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.68,
+      minTrackingConfidence: 0.65
+    });
 
-  hands.onResults(onResults);
+    STATE.handsModel.onResults(onResults);
+  }
 
   window.addEventListener("resize", resizeCanvasToVideo);
 
@@ -603,7 +657,7 @@ async function startExperience() {
   startCameraBtn.textContent = "Camera On";
 
   requestAnimationFrame(renderFrame);
-  detectLoop(hands);
+  detectLoop(STATE.handsModel);
 }
 
 async function setInitialCameraStatus() {
