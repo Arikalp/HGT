@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Hand Tracking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="hud">
+      <h1>Neon Hand Tracking</h1>
+      <div class="metrics">
+        <span id="fps">FPS: --</span>
+        <span id="gesture">Gesture: waiting...</span>
+      </div>
+    </header>
+
+    <section class="control-bar" aria-label="camera controls">
+      <button id="startCameraBtn" type="button">Enable Camera</button>
+      <span id="cameraStatus">Camera idle</span>
+    </section>
+
+    <section class="stage-wrap" aria-label="hand tracking stage">
+      <video id="inputVideo" autoplay playsinline muted></video>
+      <canvas id="overlayCanvas"></canvas>
+      <div class="scanline" aria-hidden="true"></div>
+    </section>
+
+    <p class="hint">Pinch to trigger burst + click ripple. Move your hand to drag particles.</p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script src="./script.js"></script>
+</body>
+</html>
